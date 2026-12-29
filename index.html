@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}</style>
+<title>Dominó cubano</title>
+<meta name="claude:search" content="Juego de dominó cubano de doble nueve contra la máquina, para 2, 3 o 4 jugadores, a 100 puntos. Se toca una ficha para jugarla. Mesa verde y fichas con puntos de colores.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* mesa arriba, mano abajo; una sola apariencia: paño verde */
+:root{--pano:#14543f;--pano2:#0e3d2e;--hueso:#f6f0dd;--tinta:#17201c;--claro:#eef6f0;--oro:#f2b632;color-scheme:dark}
+body{background:var(--pano);color:var(--claro);font:16px system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding-block:14px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:12px}
+h1{margin:0;font-size:1.4rem}
+button{font:inherit;cursor:pointer}
+.b{background:var(--oro);color:var(--tinta);border:0;border-radius:8px;padding:11px 16px;font-weight:700}
+.fila{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.caja{background:var(--pano2);border-radius:10px;padding:8px 12px;min-width:0}
+.turno{outline:2px solid var(--oro)}
+#mesa{background:var(--pano2);border-radius:12px;height:170px;position:relative;overflow:hidden}
+#mesa .f{position:absolute;box-sizing:border-box;padding:0;justify-content:center;border-radius:4px}
+#mesa .m{padding:1px}
+.vacia{position:absolute;inset:0;display:grid;place-content:center}
+.f{display:inline-flex;background:var(--hueso);border-radius:6px;padding:2px;border:0;vertical-align:middle;flex-direction:row;align-items:center}
+.f.v{flex-direction:column}
+.m{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);width:var(--s);height:var(--s);padding:2px;box-sizing:border-box}
+.m i{width:calc(var(--s)/5.2);height:calc(var(--s)/5.2);border-radius:50%;place-self:center}
+.sep{background:#8a8f8b;width:1px;align-self:stretch}.v .sep{width:auto;height:1px}
+#mano{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#mano .f{--s:44px;padding:3px}
+#mano .f:disabled{opacity:.45;cursor:default}
+#mano .f:not(:disabled){box-shadow:0 0 0 3px var(--oro)}
+#aviso{min-height:2.8em;text-align:center;font-weight:600}
+#acc{justify-content:center}
+#salon{display:grid;grid-template:auto auto/44px minmax(0,1fr) 44px;grid-template-areas:". arr ." "izq mesa der";gap:6px;margin-inline:-8px}
+#mesa{grid-area:mesa;align-self:center;border:6px solid #8a5a2b;min-height:250px}
+#arr{grid-area:arr}#izq{grid-area:izq}#der{grid-area:der}
+.j{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:.72rem;text-align:center;border-radius:8px;padding:4px 0}
+.j:empty{display:none}
+.dorsos{display:flex;gap:2px}.dorsos b{width:11px;height:22px;background:var(--hueso);border-radius:3px}
+.lado .dorsos{flex-direction:column}.lado .dorsos b{width:22px;height:11px}
+#final{font-size:.85rem;text-align:center}
+</style>
+<main>
+<h1>Dominó cubano · doble 9</h1>
+<div class="fila" id="modo"><span>Jugadores:</span><button class="b" data-n="2">2</button><button class="b" data-n="3">3</button><button class="b" data-n="4">4 (parejas)</button></div>
+<label class="fila"><input type="checkbox" id="robo"> Robar si no llevas (se aplica al momento)</label>
+<div class="fila" id="marc"></div>
+<div id="salon"><div class="j" id="arr"></div><div class="j lado" id="izq"></div><div id="mesa"></div><div class="j lado" id="der"></div></div>
+<div id="final"></div>
+<div id="aviso" aria-live="polite"></div>
+<div class="fila" id="acc"></div>
+<div id="mano"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const COL=['','#1668b0','#1d7d3f','#c0392b','#7a4a21','#1c2b8a','#a67c00','#6b2d8f','#c0246b','#222'];
+const PIP=[[],[4],[2,6],[2,4,6],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8],[0,2,3,4,5,6,8],[0,1,2,3,5,6,7,8],[0,1,2,3,4,5,6,7,8]];
+let n=4,manos,mesa,ext,turno,pases,pts,salida=null,fin,msg='',timer,ini=0,pozo=[];
+const suma=h=>h.reduce((s,t)=>s+t[0]+t[1],0);
+const nom=i=>i==0?'Tú':n==4&&i==2?'Compañero':n==4?(i==1?'Rival derecha':'Rival izquierda'):'Máquina '+i;
+const equipo=i=>n==4?i%2:i;
+const nomEq=e=>n==4?(e?'Ellos':'Nosotros'):nom(e);
+const cabe=t=>!mesa.length||t.includes(ext[0])||t.includes(ext[1]);
+function nueva(k){n=k;pts=Array(n==4?2:n).fill(0);salida=null;ronda()}
+function ronda(){
+ clearTimeout(timer);
+ const p=[];for(let a=0;a<10;a++)for(let b=a;b<10;b++)p.push([a,b]);
+ for(let i=p.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[p[i],p[j]]=[p[j],p[i]]}
+ manos=[...Array(n)].map(()=>p.splice(0,10).sort((x,y)=>x[0]-y[0]||x[1]-y[1]));
+ pozo=p;mesa=[];ext=[];ini=0;pases=0;fin=false;
+ if(salida===null){let best=-1;manos.forEach((h,i)=>h.forEach(t=>{const v=(t[0]==t[1]?100:0)+t[0]+t[1];if(v>best){best=v;salida=i}}))}
+ turno=salida;msg=turno?'Sale '+nom(turno)+'.':'Sales tú.';sigue();
+}
+function jugar(i,k,lado){
+ const t=manos[i].splice(k,1)[0];
+ if(!mesa.length){mesa=[t];ext=[t[0],t[1]]}
+ else{const v=ext[lado],o=t[0]==v?t[1]:t[0];ext[lado]=o;if(lado)mesa.push([v,o]);else{mesa.unshift([o,v]);ini++}}
+ pases=0;msg=nom(i)+(i?' jugó ':' jugaste ')+t[0]+'-'+t[1]+'.';
+ if(!manos[i].length)return cierra(equipo(i),i,false);
+ turno=(turno+1)%n;sigue();
+}
+const roba=()=>$('robo').checked&&pozo.length>0;
+function robar(){manos[turno].push(pozo.pop());msg=nom(turno)+(turno?' roba una ficha.':' robaste una ficha.');sigue()}
+function pasa(){
+ msg=nom(turno)+(turno?' pasa.':' pasaste.');
+ if(++pases>=n){
+  const tot=pts.map((_,e)=>manos.reduce((s,h,i)=>s+(equipo(i)==e?suma(h):0),0));
+  const min=Math.min(...tot),g=tot.map((v,e)=>v==min?e:-1).filter(e=>e>=0);
+  return cierra(g.length==1?g[0]:null,null,true);
+ }
+ turno=(turno+1)%n;sigue();
+}
+function cierra(e,i,tranque){
+ fin=true;
+ if(e===null){msg='Tranque empatado: nadie anota.';salida=(salida+1)%n}
+ else{
+  const g=manos.reduce((s,h,j)=>s+(equipo(j)!=e?suma(h):0),0);pts[e]+=g;
+  salida=i!==null?i:manos.map((h,j)=>j).filter(j=>equipo(j)==e).sort((a,b)=>suma(manos[a])-suma(manos[b]))[0];
+  msg=(tranque?'¡Tranque! ':'¡Dominó! ')+'Anota '+nomEq(e)+': '+g+' puntos.';
+  if(pts[e]>=100)msg+=' 🏆 Partida para '+nomEq(e)+'.';
+ }
+ pinta();
+}
+function bot(){
+ const h=manos[turno];let k=-1,v=-1;
+ h.forEach((t,j)=>{const s=t[0]+t[1]+(t[0]==t[1]?8:0);if(cabe(t)&&s>v){v=s;k=j}});
+ if(k<0)return roba()?robar():pasa();
+ jugar(turno,k,mesa.length&&!h[k].includes(ext[0])?1:0);
+}
+function sigue(){pinta();if(turno)timer=setTimeout(bot,1100)}
+const mitad=v=>'<span class="m">'+[...Array(9)].map((_,c)=>PIP[v].includes(c)?'<i style="grid-area:'+((c/3|0)+1)+'/'+(c%3+1)+';background:'+COL[v]+'"></i>':'').join('')+'</span>';
+const ficha=(t,v,tag='span',extra='')=>'<'+tag+' class="f'+(v?' v':'')+'" aria-label="'+t[0]+' '+t[1]+'" '+extra+'>'+mitad(t[0])+'<span class="sep"></span>'+mitad(t[1])+'</'+tag+'>';
+// Coloca las fichas en serpiente; unidad = lado corto de una ficha
+function trazo(mesa,ini,H=7){
+ const res=[],dob=t=>t[0]==t[1];
+ const pon=(x,y,w,h,a,b,v)=>res.push({x,y,w,h,t:[a,b],v});
+ const t0=mesa[ini],a0=dob(t0)?.5:1,h0=dob(t0)?1:.5;
+ pon(-a0,-h0,2*a0,2*h0,t0[0],t0[1],dob(t0));
+ for(const s of [1,-1]){
+  let d=s,x=s*a0,y=0,alto=h0,giro=false;
+  for(let k=ini+s;k>=0&&k<mesa.length;k+=s){
+   const t=mesa[k],ent=s>0?t[0]:t[1],sal=s>0?t[1]:t[0],len=dob(t)?1:2;
+   if(giro){y+=s*(dob(t)?1:.5);giro=false}
+   else if(d*x+len>H){
+    const borde=y+s*alto;
+    pon(d>0?x-1:x,s>0?borde:borde-2,1,2,s>0?ent:sal,s>0?sal:ent,true);
+    y=borde+s*2;d=-d;giro=true;alto=.5;continue;
+   }
+   const ancho=dob(t)?1:.5;
+   pon(d>0?x:x-len,y-ancho,len,2*ancho,d>0?ent:sal,d>0?sal:ent,dob(t));
+   x+=d*len;alto=ancho;
+  }
+ }
+ return res;
+}
+function dibuja(){
+ const m=$('mesa');
+ if(!mesa.length){m.innerHTML='<span class="vacia">La mesa está vacía</span>';m.style.height='260px';return}
+ const r=trazo(mesa,ini),U=Math.min(30,((m.clientWidth||270)-8)/14);
+ const arr=Math.min(...r.map(p=>p.y)),aba=Math.max(...r.map(p=>p.y+p.h));
+ const alto=Math.max(260,(aba-arr)*U+20),dy=(alto-(aba-arr)*U)/2-arr*U;
+ m.style.height=alto+12+'px';
+ m.innerHTML=r.map(p=>ficha(p.t,p.v,'span','style="--s:'+(U-4)+'px;left:calc(50% + '+p.x*U+'px);top:'+(p.y*U+dy)+'px;width:'+(p.w*U-3)+'px;height:'+(p.h*U-3)+'px"')).join('');
+}
+function pinta(){
+ $('marc').innerHTML=pts.map((p,e)=>'<div class="caja">'+nomEq(e)+': <b>'+p+'</b>/100</div>').join('');
+ const puesto=n==2?{1:'arr'}:n==3?{1:'der',2:'izq'}:{1:'der',2:'arr',3:'izq'};
+ for(const id of ['arr','izq','der']){$(id).innerHTML='';$(id).classList.remove('turno')}
+ for(let i=1;i<n;i++){const e=$(puesto[i]);e.innerHTML='<span>'+(n==4?['','Rival','Pareja','Rival'][i]:'Máq. '+i)+' · '+manos[i].length+'</span><div class="dorsos">'+'<b></b>'.repeat(manos[i].length)+'</div>';e.classList.toggle('turno',turno==i&&!fin)}
+ $('final').innerHTML=fin?manos.map((h,i)=>i&&h.length?'<div>'+nom(i)+': '+h.map(t=>t.join('-')).join(' · ')+' ('+suma(h)+')</div>':'').join(''):'';
+ dibuja();
+ const mio=turno==0&&!fin,puede=manos[0].some(cabe);
+ $('aviso').textContent=msg+(mio?(puede?' Te toca.':' No llevas.'):'')+(mesa.length&&!fin?' Puntas: '+ext[0]+' y '+ext[1]+'.':'');
+ $('mano').innerHTML=manos[0].map((t,k)=>ficha(t,true,'button','data-k="'+k+'"'+(mio&&cabe(t)?'':' disabled'))).join('');
+ $('acc').innerHTML=fin?'<button class="b" id="seg">'+(Math.max(...pts)>=100?'Nueva partida':'Siguiente ronda')+'</button>':mio&&!puede?(roba()?'<button class="b" id="rob">Robar ('+pozo.length+')</button>':'<button class="b" id="paso">Paso</button>'):'';
+}
+document.addEventListener('click',ev=>{
+ const b=ev.target.closest('button');if(!b)return;
+ if(b.dataset.n)return nueva(+b.dataset.n);
+ if(b.id=='seg')return Math.max(...pts)>=100?nueva(n):ronda();
+ if(b.id=='paso')return pasa();
+ if(b.id=='rob')return robar();
+ if(b.dataset.k&&turno==0&&!fin){
+  const k=+b.dataset.k,t=manos[0][k],a=mesa.length&&t.includes(ext[0]),z=mesa.length&&t.includes(ext[1]);
+  if(a&&z&&ext[0]!=ext[1]){
+   $('acc').innerHTML='<button class="b" id="l0">Al '+ext[0]+' (inicio)</button><button class="b" id="l1">Al '+ext[1]+' (final)</button>';
+   $('l0').onclick=e=>{e.stopPropagation();jugar(0,k,0)};$('l1').onclick=e=>{e.stopPropagation();jugar(0,k,1)};
+  }else jugar(0,k,!mesa.length||a?0:1);
+ }
+});
+addEventListener('resize',dibuja);
+$('robo').onchange=()=>pinta();
+nueva(4);
+</script>
