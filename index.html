@@ -48,10 +48,11 @@ section,#propio,#invitado{display:flex;flex-direction:column;gap:12px}
 #red,#nota,#espera{color:var(--oro);text-align:center}
 </style>
 <main>
-<h1>Dominó cubano · doble 9</h1>
+<h1 id="titulo">Dominó cubano</h1>
 <section id="inicio">
  <label>Tu nombre<input type="text" id="nombre" maxlength="14"></label>
  <div id="propio">
+  <label>Tipo de dominó<select id="tipo"><option value="9">Doble 9 (10 fichas)</option><option value="6">Doble 6 (7 fichas)</option></select></label>
   <label>Jugadores<select id="cuantos"><option value="2">2</option><option value="3">3</option><option value="4" selected>4 (parejas)</option></select></label>
   <label class="fila"><input type="checkbox" id="robo"> Robar si no llevas</label>
   <button class="b" data-a="crear">Crear mesa para jugar juntos</button>
@@ -113,12 +114,13 @@ const equipo=i=>G.n==4?i%2:i;
 const cabe=(t,mesa,ext)=>!mesa.length||t.includes(ext[0])||t.includes(ext[1]);
 const roba=()=>G.robo&&G.pozo.length>0;
 const esBot=i=>!G.sillas[i]||G.sillas[i].bot;
-function crear(n,robo,nombre){G={n,robo,sillas:[{id:yoId,nombre}],fase:'sala',pts:[],salida:null}}
+function crear(n,robo,nombre,max){G={n,robo,max,sillas:[{id:yoId,nombre}],fase:'sala',pts:[],salida:null}}
 function empezar(){G.pts=Array(G.n==4?2:G.n).fill(0);G.salida=null;ronda()}
 function ronda(){
- const p=[];for(let a=0;a<10;a++)for(let b=a;b<10;b++)p.push([a,b]);
+ const p=[];const max=G.max||9,k=max==9?10:7;
+ for(let a=0;a<=max;a++)for(let b=a;b<=max;b++)p.push([a,b]);
  for(let i=p.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[p[i],p[j]]=[p[j],p[i]]}
- G.manos=[...Array(G.n)].map(()=>p.splice(0,10).sort((x,y)=>x[0]-y[0]||x[1]-y[1]));
+ G.manos=[...Array(G.n)].map(()=>p.splice(0,k).sort((x,y)=>x[0]-y[0]||x[1]-y[1]));
  Object.assign(G,{pozo:p,mesa:[],ext:[],ini:0,pases:0,fase:'juego',res:null});
  if(G.salida===null){let best=-1;G.manos.forEach((h,i)=>h.forEach(t=>{const v=(t[0]==t[1]?100:0)+t[0]+t[1];if(v>best){best=v;G.salida=i}}))}
  G.turno=G.salida;G.ev={i:G.turno,q:'sale'};sigue();
@@ -166,7 +168,7 @@ function sigue(){cambio();clearTimeout(timer);if(G.fase=='juego'&&esBot(G.turno)
 /* lo que puede ver el jugador de la silla i: nunca las fichas de los demás durante la ronda */
 function vista(i){
  const nombres=[...Array(G.n)].map((_,j)=>G.sillas[j]?G.sillas[j].nombre:'Máquina '+j);
- const v={yo:i,n:G.n,robo:G.robo,fase:G.fase,nombres,pts:G.pts};
+ const v={yo:i,n:G.n,robo:G.robo,max:G.max||9,fase:G.fase,nombres,pts:G.pts};
  if(G.fase!='sala')Object.assign(v,{mesa:G.mesa,ext:G.ext,ini:G.ini,turno:G.turno,ev:G.ev,res:G.res,pozo:G.pozo.length,mano:G.manos[i],cuantas:G.manos.map(m=>m.length),todas:G.fase=='fin'?G.manos:null});
  return v;
 }
@@ -276,7 +278,7 @@ function aviso(t){ver('inicio');$('nota').textContent=t}
 function inicio(t){
  if(cli){cli.end(true);cli=null}
  clearTimeout(timer);modo=null;G=null;V=null;estadoRed='';
- ver('inicio');$('nota').textContent=t||'';
+ ver('inicio');$('nota').textContent=t||'';$('titulo').textContent='Dominó cubano';
  const m=location.hash.match(/m=([A-Z0-9]{6})-(\d)/);
  $('nombre').value=miNombre;$('codigo').value=m?m[1]+'-'+m[2]:'';
  $('invitado').hidden=!m;$('propio').hidden=!!m;
@@ -287,6 +289,7 @@ function pinta(){
  if(!V||!modo)return;
  const n=V.n,yo=V.yo,eq=i=>n==4?i%2:i;
  const nom=i=>i==yo?'Tú':V.nombres[i];
+ $('titulo').textContent='Dominó cubano · doble '+V.max;
  const nomEq=e=>n==4?(e==eq(yo)?'Nosotros':'Ellos'):nom(e);
  if(V.fase=='sala'){
   ver('sala');
@@ -346,7 +349,7 @@ document.addEventListener('click',ev=>{
  else if(a=='crear'||a=='solo'){
   if(!nombreOk())return;
   const nj=+$('cuantos').value,robo=$('robo').checked;
-  crear(nj,robo,miNombre);
+  crear(nj,robo,miNombre,+$('tipo').value);
   if(a=='solo'){modo='solo';empezar()}
   else{codigo=azar(6);abreMesa(false)}
  }
